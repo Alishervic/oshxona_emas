@@ -1,7 +1,29 @@
-from rest_framework import generics
-from .models import Category, MenuItem, Order
-from .serializers import CategorySerializer, MenuItemSerializer, OrderSerializer
+from rest_framework import generics, status
+from rest_framework.response import Response
 from rest_framework.permissions import IsAdminUser, IsAuthenticated, AllowAny, IsAuthenticatedOrReadOnly
+from django.contrib.auth.models import User
+from .models import Category, MenuItem, Order
+from .serializers import (
+    CategorySerializer, MenuItemSerializer, 
+    OrderSerializer, UserRegisterSerializer
+)
+from .permissions import IsOwnerOrAdmin
+
+
+class RegisterView(generics.CreateAPIView):
+    queryset = User.objects.all()
+    serializer_class = UserRegisterSerializer
+    permission_classes = [AllowAny]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response({
+            "message": "Foydalanuvchi muvaffaqiyatli ro'yxatdan o'tdi!",
+            "username": user.username
+        }, status=status.HTTP_201_CREATED)
+
 
 class CategoryListCreateView(generics.ListCreateAPIView):
     queryset = Category.objects.all()
@@ -25,10 +47,9 @@ class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class MenuItemListCreateView(generics.ListCreateAPIView):
     serializer_class = MenuItemSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly] # GET hamma uchun, POST faqat admin uchun
+    permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
-        # Default queryset har doim bo'lishi kerak
         queryset = MenuItem.objects.all()
         price_min = self.request.query_params.get('price_min')
         price_max = self.request.query_params.get('price_max')
@@ -37,7 +58,6 @@ class MenuItemListCreateView(generics.ListCreateAPIView):
             queryset = queryset.filter(price__gte=price_min)
         if price_max:
             queryset = queryset.filter(price__lte=price_max)
-
         return queryset
 
 
@@ -62,7 +82,7 @@ class OrderListCreateView(generics.ListCreateAPIView):
 
 class OrderDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = OrderSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOwnerOrAdmin]
 
     def get_queryset(self):
         if self.request.user.is_staff:
